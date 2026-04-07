@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>郵便・デジタルアドレス検索 GUI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+
+<div class="max-w-5xl mx-auto py-10 px-4">
+    <h1 class="text-3xl font-extrabold mb-2 text-slate-900">郵便・デジタルアドレス検索システム</h1>
+    <p class="text-slate-500 mb-8 border-l-4 border-blue-500 pl-3">Universal Track Map Series</p>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex items-center mb-4 text-blue-600">
+                <i class="bi bi-geo-alt-fill text-2xl mr-2"></i>
+                <h2 class="text-xl font-bold">郵便番号・コードから検索</h2>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">コード入力</label>
+                    <input type="text" id="zipInput" placeholder="1000001 または デジタルアドレス" 
+                           class="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-400 outline-none transition">
+                </div>
+                <button onclick="searchByCode()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition shadow-md">
+                    住所を表示する
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex items-center mb-4 text-green-600">
+                <i class="bi bi-search text-2xl mr-2"></i>
+                <h2 class="text-xl font-bold">住所から郵便番号を検索</h2>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">住所キーワード</label>
+                    <input type="text" id="addrInput" placeholder="例：東京都千代田区大手町" 
+                           class="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-green-400 outline-none transition">
+                </div>
+                <button onclick="searchByAddress()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition shadow-md">
+                    郵便番号を調べる
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="resultArea" class="mt-10 hidden">
+        <h3 class="text-lg font-bold mb-4 flex items-center">
+            <span class="bg-slate-200 px-3 py-1 rounded-full text-sm mr-2" id="resultCount">0</span> 検索結果
+        </h3>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <table class="w-full text-left">
+                <thead class="bg-slate-50 border-b">
+                    <tr>
+                        <th class="px-6 py-4 font-semibold text-slate-600">コード / 種別</th>
+                        <th class="px-6 py-4 font-semibold text-slate-600">住所情報</th>
+                        <th class="px-6 py-4 font-semibold text-slate-600">地図</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTableBody" class="divide-y">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. 郵便番号から住所 (searchcode V2)
+    async function searchByCode() {
+        const val = document.getElementById('zipInput').value;
+        if(!val) return;
+        
+        showLoading();
+        // APIシミュレーション (実際はfetchでバックエンドを叩く)
+        const mockResults = [{
+            zip: val,
+            type: "郵便番号",
+            address: "東京都千代田区千代田1-1",
+            full: "トウキョウト チヨダク チヨダ"
+        }];
+        renderResults(mockResults);
+    }
+
+    // 2. 住所から郵便番号 (addresszip V2)
+    async function searchByAddress() {
+        const val = document.getElementById('addrInput').value;
+        if(!val) return;
+
+        showLoading();
+        // APIシミュレーション (実際はPOSTリクエスト)
+        const mockResults = [{
+            zip: "100-0001",
+            type: "マッチレベル:3",
+            address: val + "（周辺の該当住所）",
+            full: "詳細データが表示されます"
+        }];
+        renderResults(mockResults);
+    }
+
+    function renderResults(data) {
+        const area = document.getElementById('resultArea');
+        const body = document.getElementById('resultTableBody');
+        const count = document.getElementById('resultCount');
+        
+        area.classList.remove('hidden');
+        count.innerText = data.length;
+        body.innerHTML = data.map(item => `
+            <tr class="hover:bg-slate-50">
+                <td class="px-6 py-4">
+                    <div class="font-mono font-bold text-lg text-blue-700">${item.zip}</div>
+                    <div class="text-xs text-slate-400">${item.type}</div>
+                </td>
+                <td class="px-6 py-4">
+                    <div class="font-bold text-slate-800">${item.address}</div>
+                    <div class="text-sm text-slate-500">${item.full}</div>
+                </td>
+                <td class="px-6 py-4">
+                    <button class="bg-slate-100 hover:bg-blue-100 text-blue-600 px-3 py-1 rounded text-sm font-bold border border-blue-200">
+                        <i class="bi bi-map mr-1"></i> MAP
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function showLoading() {
+        document.getElementById('resultArea').classList.remove('hidden');
+        document.getElementById('resultTableBody').innerHTML = '<tr><td colspan="3" class="p-10 text-center text-slate-400 italic">検索中...</td></tr>';
+    }
+</script>
+
+</body>
+</html>
