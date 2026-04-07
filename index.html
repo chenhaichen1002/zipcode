@@ -1,82 +1,166 @@
-// --- [重要] 接続設定 ---
-// APIリファレンスを発行しているサービスの「接続先URL（ベースURL）」をここに入れてください
-// 例: 'https://api.postal-digital-address.jp' など
-const BASE_URL = 'api.da.pf.japanpost.jp'; 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>郵便局番号検索システム - Universal Track Map Series</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        .loading-spinner { border: 3px solid #f3f3f3; border-top: 3px solid #3b82f6; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; display: inline-block; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
 
-const CLIENT_ID = 'fce897a34a33499496109f75dcc2b747';
-const SECRET_KEY = 'a741b37ad381493ebb25dde848c7e5e4';
+<div class="max-w-5xl mx-auto py-10 px-4">
+    <h1 class="text-3xl font-extrabold mb-2 text-slate-900">郵便・デジタルアドレス検索</h1>
+    <p class="text-slate-500 mb-8 border-l-4 border-red-500 pl-3">Powered by Digital Address Core System</p>
 
-let accessToken = null;
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex items-center mb-4 text-blue-600">
+                <i class="bi bi-geo-alt-fill text-2xl mr-2"></i>
+                <h2 class="text-xl font-bold">コード検索 (V2)</h2>
+            </div>
+            <div class="space-y-4">
+                <input type="text" id="zipInput" placeholder="郵便番号/デジタルアドレス" class="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-400 outline-none">
+                <div class="flex gap-4 text-sm text-slate-600">
+                    <label><input type="radio" name="searchType" value="1" checked> 全て</label>
+                    <label><input type="radio" name="searchType" value="2"> 事業所除外</label>
+                </div>
+                <button onclick="searchByCode()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition shadow-md">検索実行</button>
+            </div>
+        </div>
 
-// 1. 本物のトークンを取得する関数
-async function getAuthToken() {
-    if (accessToken) return accessToken;
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex items-center mb-4 text-green-600">
+                <i class="bi bi-search text-2xl mr-2"></i>
+                <h2 class="text-xl font-bold">住所から検索 (V2)</h2>
+            </div>
+            <div class="space-y-4">
+                <input type="text" id="addrInput" placeholder="住所（例：千代田区大手町）" class="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-green-400 outline-none">
+                <button onclick="searchByAddress()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition shadow-md">郵便番号を検索</button>
+            </div>
+        </div>
+    </div>
 
-    const response = await fetch(`${BASE_URL}/api/v2/j/token`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'x-forwarded-for': '127.0.0.1' // 本来は利用者のIP
-        },
-        body: JSON.stringify({
-            grant_type: 'client_credentials',
-            client_id: CLIENT_ID,
-            secret_key: SECRET_KEY
-        })
-    });
+    <div id="resultArea" class="mt-10 hidden">
+        <div class="flex justify-between items-end mb-4">
+            <h3 class="text-lg font-bold">検索結果 <span id="resultCount" class="text-blue-600">0</span> 件</h3>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 border-b">
+                    <tr>
+                        <th class="px-6 py-4 font-semibold text-slate-600">コード / 種別</th>
+                        <th class="px-6 py-4 font-semibold text-slate-600">住所</th>
+                        <th class="px-6 py-4 font-semibold text-slate-600">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTableBody" class="divide-y text-sm"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
 
-    if (!response.ok) throw new Error('認証に失敗しました');
-    const data = await response.json();
-    accessToken = data.token;
-    return accessToken;
-}
-
-// 2. 郵便番号/コード検索 (実機通信版)
-async function searchByCode() {
-    const val = document.getElementById('zipInput').value;
-    if(val.length < 3) return alert("3桁以上入力してください");
+<script>
+    // 設定
+    const HOST = 'https://api.da.pf.japanpost.jp';
+    const CLIENT_ID = 'fce897a34a33499496109f75dcc2b747';
+    const SECRET_KEY = 'a741b37ad381493ebb25dde848c7e5e4';
     
-    showLoading();
-    try {
-        const token = await getAuthToken();
-        const res = await fetch(`${BASE_URL}/api/v2/searchcode/${val}?searchtype=1&choikitype=1`, {
-            method: 'GET',
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        
-        // APIから返ってきた「本物のデータ」を表示
-        renderResults(data.addresses || []);
-    } catch (error) {
-        handleError(error);
-    }
-}
+    let token = null;
 
-// 3. 住所から検索 (実機通信版)
-async function searchByAddress() {
-    const val = document.getElementById('addrInput').value;
-    if(!val) return;
-
-    showLoading();
-    try {
-        const token = await getAuthToken();
-        const res = await fetch(`${BASE_URL}/api/v2/addresszip`, {
+    // トークン取得 (API 1-1033)
+    async function getToken() {
+        if (token) return token;
+        const res = await fetch(`${HOST}/api/v2/j/token`, {
             method: 'POST',
             headers: { 
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'x-forwarded-for': '127.0.0.1' 
             },
             body: JSON.stringify({
-                freeword: val,
-                page: 1,
-                limit: 100
+                grant_type: 'client_credentials',
+                client_id: CLIENT_ID,
+                secret_key: SECRET_KEY
             })
         });
         const data = await res.json();
-        
-        // APIから返ってきた「本物のデータ」を表示
-        renderResults(data.addresses || []);
-    } catch (error) {
-        handleError(error);
+        token = data.token;
+        return token;
     }
-}
+
+    // コード番号検索 (API 1-1034)
+    async function searchByCode() {
+        const code = document.getElementById('zipInput').value;
+        const searchType = document.querySelector('input[name="searchType"]:checked').value;
+        if (code.length < 3) return alert("3桁以上入力してください");
+
+        setLoading(true);
+        try {
+            const t = await getToken();
+            const url = `${HOST}/api/v2/searchcode/${code}?searchtype=${searchType}&choikitype=1`;
+            const res = await fetch(url, { headers: { 'Authorization': `Bearer ${t}` } });
+            const data = await res.json();
+            renderResults(data.addresses || []);
+        } catch (e) {
+            alert("エラー: " + e.message);
+        } finally { setLoading(false); }
+    }
+
+    // 住所検索 (API 1-1035)
+    async function searchByAddress() {
+        const freeword = document.getElementById('addrInput').value;
+        if (!freeword) return;
+
+        setLoading(true);
+        try {
+            const t = await getToken();
+            const res = await fetch(`${HOST}/api/v2/addresszip`, {
+                method: 'POST',
+                headers: { 
+                    'Authorization': `Bearer ${t}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ freeword, page: 1, limit: 100 })
+            });
+            const data = await res.json();
+            renderResults(data.addresses || []);
+        } catch (e) {
+            alert("エラー: " + e.message);
+        } finally { setLoading(false); }
+    }
+
+    function renderResults(list) {
+        const body = document.getElementById('resultTableBody');
+        document.getElementById('resultArea').classList.remove('hidden');
+        document.getElementById('resultCount').innerText = list.length;
+
+        body.innerHTML = list.map(item => `
+            <tr class="hover:bg-blue-50 transition">
+                <td class="px-6 py-4">
+                    <div class="font-mono font-bold text-blue-700">${item.zip_code || item.digital_address || '---'}</div>
+                    <div class="text-[10px] text-slate-400 uppercase">${item.address_type_name || '通常'}</div>
+                </td>
+                <td class="px-6 py-4">
+                    <div class="font-bold text-slate-800">${item.pref_name}${item.city_name}${item.town_name}</div>
+                    <div class="text-[11px] text-slate-400">${item.pref_kana} ${item.city_kana}</div>
+                </td>
+                <td class="px-6 py-4">
+                    <button class="bg-slate-800 text-white px-3 py-1 rounded text-xs hover:bg-black transition">MAP</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function setLoading(isLoading) {
+        const body = document.getElementById('resultTableBody');
+        if (isLoading) {
+            document.getElementById('resultArea').classList.remove('hidden');
+            body.innerHTML = '<tr><td colspan="3" class="p-10 text-center"><div class="loading-spinner"></div></td></tr>';
+        }
+    }
+</script>
+</body>
+</html>
